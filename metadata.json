@@ -1,0 +1,6 @@
+{
+  "name": "KT Bites Ordering App",
+  "description": "Mobile web ordering page and admin dashboard for KT Bites Cafe & Bistro, Manendragarh. Good Food Good Mood · Eat · Sip · Repeat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

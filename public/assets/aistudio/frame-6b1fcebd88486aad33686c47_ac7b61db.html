@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="en" style="height: auto; min-height: 100%;">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurant Ordering System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            50: '#eff6ff',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body style="height: auto; min-height: 100%;" class="bg-gray-50 dark:bg-gray-900 transition-colors duration-300" x-data="restaurantApp()">
+    
+    <!-- Customer PWA Interface -->
+    <div x-show="currentView === 'customer'" class="min-h-screen">
+        
+        <!-- Customer Navigation -->
+        <nav class="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50">
+            <div class="max-w-md mx-auto px-4 py-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=40&h=40&fit=crop&crop=center" alt="Restaurant Logo" class="w-8 h-8 rounded-full">
+                        <h1 class="text-lg font-semibold text-gray-900 dark:text-white">Bella Vista</h1>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <!-- Language Selector -->
+                        <select class="text-sm bg-transparent border-none text-gray-600 dark:text-gray-300 focus:ring-0">
+                            <option value="en">EN</option>
+                            <option value="ar">AR</option>
+                        </select>
+                        <!-- Dark Mode Toggle -->
+                        <button @click="toggleDarkMode()" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+                            <i class="fas fa-moon text-gray-600 dark:text-gray-300" x-show="!darkMode"></i>
+                            <i class="fas fa-sun text-yellow-500" x-show="darkMode"></i>
+                        </button>
+                        <!-- Cart Icon -->
+                        <button @click="customerPage = 'cart'" class="relative p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+                            <i class="fas fa-shopping-cart text-gray-600 dark:text-gray-300"></i>
+                            <span x-show="cartItems.length > 0" class="absolute -top-1 -right-1 bg-primary-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center" x-text="cartItems.length"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Customer Bottom Navigation -->
+        <div class="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 z-50">
+            <div class="max-w-md mx-auto px-4 py-2">
+                <div class="flex justify-around">
+                    <button @click="customerPage = 'home'" class="flex flex-col items-center py-2 px-3 rounded-lg" :class="customerPage === 'home' ? 'text-primary-500' : 'text-gray-500 dark:text-gray-400'">
+                        <i class="fas fa-home text-lg mb-1"></i>
+                        <span class="text-xs">Home</span>
+                    </button>
+                    <button @click="customerPage = 'menu'" class="flex flex-col items-center py-2 px-3 rounded-lg" :class="customerPage === 'menu' ? 'text-primary-500' : 'text-gray-500 dark:text-gray-400'">
+                        <i class="fas fa-utensils text-lg mb-1"></i>
+                        <span class="text-xs">Menu</span>
+                    </button>
+                    <button @click="customerPage = 'orders'" class="flex flex-col items-center py-2 px-3 rounded-lg" :class="customerPage === 'orders' ? 'text-primary-500' : 'text-gray-500 dark:text-gray-400'">
+                        <i class="fas fa-clock text-lg mb-1"></i>
+                        <span class="text-xs">Orders</span>
+                    </button>
+                    <button @click="customerPage = 'reviews'" class="flex flex-col items-center py-2 px-3 rounded-lg" :class="customerPage === 'reviews' ? 'text-primary-500' : 'text-gray-500 dark:text-gray-400'">
+                        <i class="fas fa-star text-lg mb-1"></i>
+                        <span class="text-xs">Reviews</span>
+                    </button>
+                    <button @click="customerPage = 'rewards'" class="flex flex-col items-center py-2 px-3 rounded-lg" :class="customerPage === 'rewards' ? 'text-primary-500' : 'text-gray-500 dark:text-gray-400'">
+                        <i class="fas fa-gift text-lg mb-1"></i>
+                        <span class="text-xs">Rewards</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Customer Pages Content -->
+        <div class="max-w-md mx-auto pb-20">
+            
+            <!-- Home Page -->
+            <div x-show="customerPage === 'home'" class="p-4">
+                <div class="text-center mb-8">
+                    <img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=120&h=120&fit=crop&crop=center" alt="Restaurant" class="w-24 h-24 rounded-full mx-auto mb-4 shadow-lg">
+                    <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">Welcome to Bella Vista</h2>
+                    <p class="text-gray-600 dark:text-gray-300">Authentic Italian cuisine with a modern twist</p>
+                </div>
+                
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <button @click="customerPage = 'menu'" class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 hover:shadow-md transition-shadow">
+                        <i class="fas fa-utensils text-2xl text-primary-500 mb-3"></i>
+                        <h3 class="font-semibold text-gray-900 dark:text-white">Browse Menu</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Explore our dishes</p>
+                    </button>
+                    <button @click="customerPage = 'orders'" class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 hover:shadow-md transition-shadow">
+                        <i class="fas fa-clock text-2xl text-primary-500 mb-3"></i>
+                        <h3 class="font-semibold text-gray-900 dark:text-white">Track Order</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Check your status</p>
+                    </button>
+                </div>
+
+                <div class="bg-gradient-to-r from-primary-500 to-primary-600 rounded-2xl p-6 text-white mb-6">
+                    <h3 class="text-lg font-semibold mb-2">Special Offer!</h3>
+                    <p class="text-primary-100 mb-3">Get 20% off your first order</p>
+                    <button class="bg-white text-primary-600 px-4 py-2 rounded-lg font-medium text-sm">Claim Now</button>
+                </div>
+            </div>
+
+            <!-- Menu Page -->
+            <div x-show="customerPage === 'menu'" class="p-4">
+                <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">Our Menu</h2>
+                
+                <!-- Category Tabs -->
+                <div class="flex space-x-2 mb-6 overflow-x-auto">
+                    <template x-for="category in categories" :key="category">
+                        <button @click="selectedCategory = category" class="px-4 py-2 rounded-full whitespace-nowrap text-sm font-medium transition-colors" :class="selectedCategory === category ? 'bg-primary-500 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'" x-text="category"></button>
+                    </template>
+                </div>
+
+                <!-- Menu Items -->
+                <div class="space-y-4">
+                    <template x-for="item in filteredMenuItems" :key="item.id">
+                        <div @click="openItemDetail(item)" class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden hover:shadow-md transition-shadow cursor-pointer">
+                            <div class="flex">
+                                <img :src="item.image" :alt="item.name" class="w-24 h-24 object-cover">
+                                <div class="flex-1 p-4">
+                                    <h3 class="font-semibold text-gray-900 dark:text-white mb-1" x-text="item.name"></h3>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400 mb-2" x-text="item.description"></p>
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-lg font-bold text-primary-500" x-text="'$' + item.price"></span>
+                                        <button @click.stop="addToCart(item)" class="bg-primary-500 text-white px-3 py-1 rounded-lg text-sm font-medium hover:bg-primary-600 transition-colors">
+                                            <i class="fas fa-plus mr-1"></i>Add
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Cart Page -->
+            <div x-show="customerPage === 'cart'" class="p-4">
+                <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">Your Cart</h2>
+                
+                <div x-show="cartItems.length === 0" class="text-center py-12">
+                    <i class="fas fa-shopping-cart text-4xl text-gray-300 dark:text-gray-600 mb-4"></i>
+                    <p class="text-gray-500 dark:text-gray-400">Your cart is empty</p>
+                    <button @click="customerPage = 'menu'" class="mt-4 bg-primary-500 text-white px-6 py-2 rounded-lg font-medium">Browse Menu</button>
+                </div>
+
+                <div x-show="cartItems.length > 0" class="space-y-4 mb-6">
+                    <template x-for="item in cartItems" :key="item.id">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <img :src="item.image" :alt="item.name" class="w-12 h-12 rounded-lg object-cover">
+                                    <div>
+                                        <h3 class="font-semibold text-gray-900 dark:text-white" x-text="item.name"></h3>
+                                        <p class="text-sm text-gray-500 dark:text-gray-400" x-text="'$' + item.price"></p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center space-x-3">
+                                    <div class="flex items-center space-x-2">
+                                        <button @click="updateCartQuantity(item.id, item.quantity - 1)" class="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                                            <i class="fas fa-minus text-xs"></i>
+                                        </button>
+                                        <span class="w-8 text-center font-medium text-gray-900 dark:text-white" x-text="item.quantity"></span>
+                                        <button @click="updateCartQuantity(item.id, item.quantity + 1)" class="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                                            <i class="fas fa-plus text-xs"></i>
+                                        </button>
+                                    </div>
+                                    <button @click="removeFromCart(item.id)" class="text-red-500 hover:text-red-600">
+                                        <i class="fas fa-trash text-sm"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <div x-show="cartItems.length > 0" class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <span class="text-lg font-semibold text-gray-900 dark:text-white">Total</span>
+                        <span class="text-xl font-bold text-primary-500" x-text="'$' + cartTotal.toFixed(2)"></span>
+                    </div>
+                    <button @click="proceedToCheckout()" class="w-full bg-primary-500 text-white py-3 rounded-xl font-semibold hover:bg-primary-600 transition-colors">
+                        Proceed to Checkout
+                    </button>
+                </div>
+            </div>
+
+            <!-- Order Tracking Page -->
+            <div x-show="customerPage === 'orders'" class="p-4">
+                <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">Order Tracking</h2>
+                
+                <div class="space-y-4">
+                    <template x-for="order in customerOrders" :key="order.id">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex justify-between items-start mb-3">
+                                <div>
+                                    <h3 class="font-semibold text-gray-900 dark:text-white" x-text="'Order #' + order.id"></h3>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400" x-text="order.time"></p>
+                                </div>
+                                <span class="px-3 py-1 rounded-full text-xs font-medium" :class="order.status === 'Completed' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : order.status === 'Ready' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'" x-text="order.status"></span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-lg font-bold text-primary-500" x-text="'$' + order.total"></span>
+                                <button class="text-primary-500 text-sm font-medium">View Details</button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Reviews Page -->
+            <div x-show="customerPage === 'reviews'" class="p-4">
+                <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">Reviews</h2>
+                
+                <!-- Add Review Button -->
+                <button @click="showAddReview = true" class="w-full bg-primary-500 text-white py-3 rounded-xl font-semibold mb-6 hover:bg-primary-600 transition-colors">
+                    <i class="fas fa-plus mr-2"></i>Write a Review
+                </button>
+
+                <!-- Reviews List -->
+                <div class="space-y-6">
+                    <template x-for="review in reviews" :key="review.id">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-start space-x-3 mb-3">
+                                <img :src="review.avatar" :alt="review.name" class="w-10 h-10 rounded-full">
+                                <div class="flex-1">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <h4 class="font-semibold text-gray-900 dark:text-white" x-text="review.name"></h4>
+                                        <span class="text-sm text-gray-500 dark:text-gray-400" x-text="review.date"></span>
+                                    </div>
+                                    <div class="flex items-center mb-2">
+                                        <template x-for="i in 5" :key="i">
+                                            <i class="fas fa-star text-sm" :class="i <= review.rating ? 'text-yellow-400' : 'text-gray-300 dark:text-gray-600'"></i>
+                                        </template>
+                                    </div>
+                                    <p class="text-gray-700 dark:text-gray-300 mb-3" x-text="review.comment"></p>
+                                    <div x-show="review.photos" class="flex space-x-2">
+                                        <template x-for="photo in review.photos" :key="photo">
+                                            <img :src="photo" alt="Review photo" class="w-16 h-16 rounded-lg object-cover">
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Rewards Page -->
+            <div x-show="customerPage === 'rewards'" class="p-4">
+                <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">Rewards</h2>
+                
+                <!-- Points Card -->
+                <div class="bg-gradient-to-r from-primary-500 to-primary-600 rounded-2xl p-6 text-white mb-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-lg font-semibold">Your Points</h3>
+                            <p class="text-2xl font-bold">1,250</p>
+                        </div>
+                        <i class="fas fa-star text-3xl text-primary-200"></i>
+                    </div>
+                    <div class="bg-primary-400 bg-opacity-30 rounded-lg p-3">
+                        <p class="text-sm text-primary-100">Next reward at 1,500 points</p>
+                        <div class="w-full bg-primary-400 bg-opacity-50 rounded-full h-2 mt-2">
+                            <div class="bg-white h-2 rounded-full" style="width: 83%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Available Rewards -->
+                <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Available Rewards</h3>
+                <div class="space-y-4">
+                    <template x-for="reward in availableRewards" :key="reward.id">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-3">
+                                    <div class="w-12 h-12 bg-primary-100 dark:bg-primary-900 rounded-xl flex items-center justify-center">
+                                        <i :class="reward.icon" class="text-primary-500 text-lg"></i>
+                                    </div>
+                                    <div>
+                                        <h4 class="font-semibold text-gray-900 dark:text-white" x-text="reward.title"></h4>
+                                        <p class="text-sm text-gray-500 dark:text-gray-400" x-text="reward.points + ' points'"></p>
+                                    </div>
+                                </div>
+                                <button class="bg-primary-500 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-600 transition-colors" :disabled="reward.points > 1250">
+                                    Redeem
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- Item Detail Modal -->
+        <div x-show="showItemDetail" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-end sm:items-center justify-center p-4" x-transition>
+            <div class="bg-white dark:bg-gray-800 rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex justify-between items-start mb-4">
+                        <h3 class="text-xl font-bold text-gray-900 dark:text-white" x-text="selectedItem?.name"></h3>
+                        <button @click="showItemDetail = false" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                            <i class="fas fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    <img :src="selectedItem?.image" :alt="selectedItem?.name" class="w-full h-48 object-cover rounded-2xl mb-4">
+                    <p class="text-gray-600 dark:text-gray-300 mb-4" x-text="selectedItem?.description"></p>
+                    <div class="flex items-center justify-between mb-6">
+                        <span class="text-2xl font-bold text-primary-500" x-text="'$' + selectedItem?.price"></span>
+                        <div class="flex items-center space-x-2">
+                            <button @click="itemQuantity = Math.max(1, itemQuantity - 1)" class="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                                <i class="fas fa-minus"></i>
+                            </button>
+                            <span class="w-12 text-center font-semibold text-gray-900 dark:text-white" x-text="itemQuantity"></span>
+                            <button @click="itemQuantity++" class="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button @click="addToCartFromDetail()" class="w-full bg-primary-500 text-white py-3 rounded-xl font-semibold hover:bg-primary-600 transition-colors">
+                        <i class="fas fa-shopping-cart mr-2"></i>Add to Cart
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add Review Modal -->
+        <div x-show="showAddReview" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-end sm:items-center justify-center p-4" x-transition>
+            <div class="bg-white dark:bg-gray-800 rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex justify-between items-start mb-4">
+                        <h3 class="text-xl font-bold text-gray-900 dark:text-white">Write a Review</h3>
+                        <button @click="showAddReview = false" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                            <i class="fas fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Rating</label>
+                            <div class="flex space-x-1">
+                                <template x-for="i in 5" :key="i">
+                                    <button @click="newReviewRating = i" class="text-2xl" :class="i <= newReviewRating ? 'text-yellow-400' : 'text-gray-300 dark:text-gray-600'">
+                                        <i class="fas fa-star"></i>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Comment</label>
+                            <textarea x-model="newReviewComment" rows="4" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white" placeholder="Share your experience..."></textarea>
+                        </div>
+                        <button class="w-full bg-primary-500 text-white py-3 rounded-xl font-semibold hover:bg-primary-600 transition-colors">
+                            Submit Review
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Dashboard -->
+    <div x-show="currentView === 'admin'" class="flex">
+        
+        <!-- Admin Sidebar -->
+        <aside class="w-64 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex flex-col">
+            <div class="p-6 border-b border-gray-200 dark:border-gray-700">
+                <div class="flex items-center space-x-3">
+                    <img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=40&h=40&fit=crop&crop=center" alt="Restaurant Logo" class="w-10 h-10 rounded-lg">
+                    <div>
+                        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Bella Vista</h2>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Admin Panel</p>
+                    </div>
+                </div>
+            </div>
+            
+            <nav class="flex-1 p-4">
+                <div class="space-y-2">
+                    <button @click="adminPage = 'dashboard'" class="w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-left transition-colors" :class="adminPage === 'dashboard' ? 'bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                        <i class="fas fa-chart-bar w-5"></i>
+                        <span>Dashboard</span>
+                    </button>
+                    <button @click="adminPage = 'orders'" class="w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-left transition-colors" :class="adminPage === 'orders' ? 'bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                        <i class="fas fa-shopping-bag w-5"></i>
+                        <span>Orders</span>
+                    </button>
+                    <button @click="adminPage = 'menu'" class="w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-left transition-colors" :class="adminPage === 'menu' ? 'bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                        <i class="fas fa-utensils w-5"></i>
+                        <span>Menu Management</span>
+                    </button>
+                    <button @click="adminPage = 'reviews'" class="w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-left transition-colors" :class="adminPage === 'reviews' ? 'bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                        <i class="fas fa-star w-5"></i>
+                        <span>Reviews</span>
+                    </button>
+                    <button @click="adminPage = 'rewards'" class="w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-left transition-colors" :class="adminPage === 'rewards' ? 'bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                        <i class="fas fa-gift w-5"></i>
+                        <span>Rewards</span>
+                    </button>
+                    <button @click="adminPage = 'settings'" class="w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-left transition-colors" :class="adminPage === 'settings' ? 'bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'">
+                        <i class="fas fa-cog w-5"></i>
+                        <span>Settings</span>
+                    </button>
+                </div>
+            </nav>
+            
+            <div class="p-4 border-t border-gray-200 dark:border-gray-700">
+                <div class="flex items-center space-x-3">
+                    <img src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=32&h=32&fit=crop&crop=face" alt="Admin" class="w-8 h-8 rounded-full">
+                    <div class="flex-1">
+                        <p class="text-sm font-medium text-gray-900 dark:text-white">John Doe</p>
+                        <p class="text-xs text-gray-500 dark:text-gray-400">Administrator</p>
+                    </div>
+                    <button @click="currentView = 'customer'" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Admin Main Content -->
+        <main class="flex-1 bg-gray-50 dark:bg-gray-900">
+            
+            <!-- Admin Header -->
+            <header class="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+                <div class="flex items-center justify-between">
+                    <h1 class="text-2xl font-bold text-gray-900 dark:text-white" x-text="adminPageTitle"></h1>
+                    <div class="flex items-center space-x-4">
+                        <button @click="toggleDarkMode()" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+                            <i class="fas fa-moon text-gray-600 dark:text-gray-300" x-show="!darkMode"></i>
+                            <i class="fas fa-sun text-yellow-500" x-show="darkMode"></i>
+                        </button>
+                        <div class="relative">
+                            <button class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 relative">
+                                <i class="fas fa-bell text-gray-600 dark:text-gray-300"></i>
+                                <span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">3</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Admin Dashboard Content -->
+            <div class="p-6">
+                
+                <!-- Dashboard Overview -->
+                <div x-show="adminPage === 'dashboard'">
+                    <!-- Stats Cards -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">Today's Sales</p>
+                                    <p class="text-2xl font-bold text-gray-900 dark:text-white">$2,847</p>
+                                    <p class="text-sm text-green-600 dark:text-green-400">+12% from yesterday</p>
+                                </div>
+                                <div class="w-12 h-12 bg-green-100 dark:bg-green-900 rounded-xl flex items-center justify-center">
+                                    <i class="fas fa-dollar-sign text-green-600 dark:text-green-400"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">Orders</p>
+                                    <p class="text-2xl font-bold text-gray-900 dark:text-white">127</p>
+                                    <p class="text-sm text-blue-600 dark:text-blue-400">+8% from yesterday</p>
+                                </div>
+                                <div class="w-12 h-12 bg-blue-100 dark:bg-blue-900 rounded-xl flex items-center justify-center">
+                                    <i class="fas fa-shopping-bag text-blue-600 dark:text-blue-400"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">Customers</p>
+                                    <p class="text-2xl font-bold text-gray-900 dark:text-white">89</p>
+                                    <p class="text-sm text-purple-600 dark:text-purple-400">+15% from yesterday</p>
+                                </div>
+                                <div class="w-12 h-12 bg-purple-100 dark:bg-purple-900 rounded-xl flex items-center justify-center">
+                                    <i class="fas fa-users text-purple-600 dark:text-purple-400"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">Avg. Rating</p>
+                                    <p class="text-2xl font-bold text-gray-900 dark:text-white">4.8</p>
+                                    <p class="text-sm text-yellow-600 dark:text-yellow-400">+0.2 from last week</p>
+                                </div>
+                                <div class="w-12 h-12 bg-yellow-100 dark:bg-yellow-900 rounded-xl flex items-center justify-center">
+                                    <i class="fas fa-star text-yellow-600 dark:text-yellow-400"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Sales Trend</h3>
+                            <div class="h-64 overflow-hidden">
+                                <canvas id="salesChart"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Top Selling Items</h3>
+                            <div class="h-64 overflow-hidden">
+                                <canvas id="topItemsChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Recent Orders -->
+                    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700">
+                        <div class="p-6 border-b border-gray-200 dark:border-gray-700">
+                            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Recent Orders</h3>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead class="bg-gray-50 dark:bg-gray-700">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Order ID</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Customer</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Items</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Total</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                                    <template x-for="order in adminOrders.slice(0, 5)" :key="order.id">
+                                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white" x-text="'#' + order.id"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400" x-text="order.customer"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400" x-text="order.items"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white" x-text="'$' + order.total"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                <span class="px-2 py-1 text-xs font-medium rounded-full" :class="order.status === 'Completed' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : order.status === 'Ready' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'" x-text="order.status"></span>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400" x-text="order.time"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Orders Management -->
+                <div x-show="adminPage === 'orders'">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
+                        <div class="flex items-center space-x-4 mb-4 sm:mb-0">
+                            <select class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                <option>All Orders</option>
+                                <option>Pending</option>
+                                <option>Ready</option>
+                                <option>Completed</option>
+                            </select>
+                            <input type="date" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button class="px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors">
+                                <i class="fas fa-download mr-2"></i>Export
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full">
+                                <thead class="bg-gray-50 dark:bg-gray-700">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Order ID</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Customer</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Items</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Total</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Time</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                                    <template x-for="order in adminOrders" :key="order.id">
+                                        <tr class="hover:bg-gray-50 dark:hover:bg-gray-700">
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white" x-text="'#' + order.id"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400" x-text="order.customer"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400" x-text="order.items"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white" x-text="'$' + order.total"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap">
+                                                <select class="text-xs font-medium rounded-full border-none focus:ring-0" :class="order.status === 'Completed' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : order.status === 'Ready' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'">
+                                                    <option>Pending</option>
+                                                    <option>Ready</option>
+                                                    <option>Completed</option>
+                                                </select>
+                                            </td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400" x-text="order.time"></td>
+                                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                                <button class="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300 mr-3">View</button>
+                                                <button class="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300">Delete</button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Menu Management -->
+                <div x-show="adminPage === 'menu'">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
+                        <div class="flex items-center space-x-4 mb-4 sm:mb-0">
+                            <select class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                <option>All Categories</option>
+                                <option>Drinks</option>
+                                <option>Desserts</option>
+                                <option>Meals</option>
+                            </select>
+                        </div>
+                        <button @click="showAddMenuItem = true" class="px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors">
+                            <i class="fas fa-plus mr-2"></i>Add Item
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <template x-for="item in menuItems" :key="item.id">
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+                                <img :src="item.image" :alt="item.name" class="w-full h-48 object-cover">
+                                <div class="p-4">
+                                    <div class="flex items-start justify-between mb-2">
+                                        <h3 class="font-semibold text-gray-900 dark:text-white" x-text="item.name"></h3>
+                                        <span class="text-lg font-bold text-primary-500" x-text="'$' + item.price"></span>
+                                    </div>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400 mb-3" x-text="item.description"></p>
+                                    <div class="flex items-center justify-between">
+                                        <span class="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs rounded-full" x-text="item.category"></span>
+                                        <div class="flex space-x-2">
+                                            <button class="text-primary-600 hover:text-primary-700 dark:text-primary-400">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button class="text-red-600 hover:text-red-700 dark:text-red-400">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Reviews Management -->
+                <div x-show="adminPage === 'reviews'">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
+                        <div class="flex items-center space-x-4 mb-4 sm:mb-0">
+                            <select class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                <option>All Reviews</option>
+                                <option>5 Stars</option>
+                                <option>4 Stars</option>
+                                <option>3 Stars</option>
+                                <option>2 Stars</option>
+                                <option>1 Star</option>
+                            </select>
+                        </div>
+                        <div class="text-sm text-gray-500 dark:text-gray-400">
+                            Average Rating: <span class="font-semibold text-yellow-500">4.8/5</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-6">
+                        <template x-for="review in reviews" :key="review.id">
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                                <div class="flex items-start justify-between mb-4">
+                                    <div class="flex items-start space-x-4">
+                                        <img :src="review.avatar" :alt="review.name" class="w-12 h-12 rounded-full">
+                                        <div>
+                                            <h4 class="font-semibold text-gray-900 dark:text-white" x-text="review.name"></h4>
+                                            <div class="flex items-center mb-2">
+                                                <template x-for="i in 5" :key="i">
+                                                    <i class="fas fa-star text-sm mr-1" :class="i <= review.rating ? 'text-yellow-400' : 'text-gray-300 dark:text-gray-600'"></i>
+                                                </template>
+                                                <span class="text-sm text-gray-500 dark:text-gray-400 ml-2" x-text="review.date"></span>
+                                            </div>
+                                            <p class="text-gray-700 dark:text-gray-300" x-text="review.comment"></p>
+                                        </div>
+                                    </div>
+                                    <div class="flex space-x-2">
+                                        <button class="text-green-600 hover:text-green-700 dark:text-green-400">
+                                            <i class="fas fa-check"></i>
+                                        </button>
+                                        <button class="text-red-600 hover:text-red-700 dark:text-red-400">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div x-show="review.photos" class="flex space-x-2">
+                                    <template x-for="photo in review.photos" :key="photo">
+                                        <img :src="photo" alt="Review photo" class="w-20 h-20 rounded-lg object-cover">
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Rewards Management -->
+                <div x-show="adminPage === 'rewards'">
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">Total Points Issued</p>
+                                    <p class="text-2xl font-bold text-gray-900 dark:text-white">45,230</p>
+                                </div>
+                                <div class="w-12 h-12 bg-yellow-100 dark:bg-yellow-900 rounded-xl flex items-center justify-center">
+                                    <i class="fas fa-star text-yellow-600 dark:text-yellow-400"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">Active Members</p>
+                                    <p class="text-2xl font-bold text-gray-900 dark:text-white">1,247</p>
+                                </div>
+                                <div class="w-12 h-12 bg-purple-100 dark:bg-purple-900 rounded-xl flex items-center justify-center">
+                                    <i class="fas fa-users text-purple-600 dark:text-purple-400"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">Rewards Redeemed</p>
+                                    <p class="text-2xl font-bold text-gray-900 dark:text-white">892</p>
+                                </div>
+                                <div class="w-12 h-12 bg-green-100 dark:bg-green-900 rounded-xl flex items-center justify-center">
+                                    <i class="fas fa-gift text-green-600 dark:text-green-400"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Reward Programs</h3>
+                        <button class="px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors">
+                            <i class="fas fa-plus mr-2"></i>Add Reward
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <template x-for="reward in availableRewards" :key="reward.id">
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                                <div class="flex items-center justify-between mb-4">
+                                    <div class="w-12 h-12 bg-primary-100 dark:bg-primary-900 rounded-xl flex items-center justify-center">
+                                        <i :class="reward.icon" class="text-primary-500 text-lg"></i>
+                                    </div>
+                                    <span class="text-sm font-medium text-gray-500 dark:text-gray-400" x-text="reward.points + ' pts'"></span>
+                                </div>
+                                <h4 class="font-semibold text-gray-900 dark:text-white mb-2" x-text="reward.title"></h4>
+                                <p class="text-sm text-gray-500 dark:text-gray-400 mb-4" x-text="reward.description"></p>
+                                <div class="flex space-x-2">
+                                    <button class="flex-1 text-primary-600 hover:text-primary-700 dark:text-primary-400 text-sm font-medium">Edit</button>
+                                    <button class="flex-1 text-red-600 hover:text-red-700 dark:text-red-400 text-sm font-medium">Delete</button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Settings -->
+                <div x-show="adminPage === 'settings'">
+                    <div class="max-w-4xl">
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                            
+                            <!-- Restaurant Info -->
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                                <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Restaurant Information</h3>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Restaurant Name</label>
+                                        <input type="text" value="Bella Vista" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Description</label>
+                                        <textarea rows="3" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">Authentic Italian cuisine with a modern twist</textarea>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Address</label>
+                                        <input type="text" value="123 Main Street, City, State 12345" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Phone</label>
+                                        <input type="tel" value="+1 (555) 123-4567" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Branding -->
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                                <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Branding</h3>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Primary Color</label>
+                                        <div class="flex items-center space-x-3">
+                                            <input type="color" value="#3b82f6" class="w-12 h-10 border border-gray-300 dark:border-gray-600 rounded-lg">
+                                            <input type="text" value="#3b82f6" class="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Logo</label>
+                                        <div class="flex items-center space-x-4">
+                                            <img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=60&h=60&fit=crop&crop=center" alt="Current Logo" class="w-15 h-15 rounded-lg border border-gray-300 dark:border-gray-600">
+                                            <button class="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
+                                                Upload New Logo
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Theme</label>
+                                        <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                            <option>Light</option>
+                                            <option>Dark</option>
+                                            <option>Auto</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Language Settings -->
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                                <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Language Settings</h3>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Default Language</label>
+                                        <select class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                                            <option>English</option>
+                                            <option>Arabic</option>
+                                            <option>Spanish</option>
+                                            <option>French</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Available Languages</label>
+                                        <div class="space-y-2">
+                                            <label class="flex items-center">
+                                                <input type="checkbox" checked class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                                                <span class="ml-2 text-sm text-gray-700 dark:text-gray-300">English</span>
+                                            </label>
+                                            <label class="flex items-center">
+                                                <input type="checkbox" checked class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                                                <span class="ml-2 text-sm text-gray-700 dark:text-gray-300">Arabic</span>
+                                            </label>
+                                            <label class="flex items-center">
+                                                <input type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                                                <span class="ml-2 text-sm text-gray-700 dark:text-gray-300">Spanish</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Notification Settings -->
+                            <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
+                                <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Notifications</h3>
+                                <div class="space-y-4">
+                                    <label class="flex items-center justify-between">
+                                        <span class="text-sm text-gray-700 dark:text-gray-300">New Order Alerts</span>
+                                        <input type="checkbox" checked class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                                    </label>
+                                    <label class="flex items-center justify-between">
+                                        <span class="text-sm text-gray-700 dark:text-gray-300">Review Notifications</span>
+                                        <input type="checkbox" checked class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                                    </label>
+                                    <label class="flex items-center justify-between">
+                                        <span class="text-sm text-gray-700 dark:text-gray-300">Daily Sales Report</span>
+                                        <input type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                                    </label>
+                                    <label class="flex items-center justify-between">
+                                        <span class="text-sm text-gray-700 dark:text-gray-300">Low Stock Alerts</span>
+                                        <input type="checkbox" checked class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mt-8 flex justify-end space-x-4">
+                            <button class="px-6 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
+                                Cancel
+                            </button>
+                            <button class="px-6 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors">
+                                Save Changes
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- View Toggle (for demo purposes) -->
+    <div class="fixed top-4 right-4 z-50">
+        <button @click="currentView = currentView === 'customer' ? 'admin' : 'customer'" class="bg-primary-500 text-white px-4 py-2 rounded-lg shadow-lg hover:bg-primary-600 transition-colors">
+            <i class="fas fa-exchange-alt mr-2"></i>
+            <span x-text="currentView === 'customer' ? 'Admin View' : 'Customer View'"></span>
+        </button>
+    </div>
+
+    <script>
+        function restaurantApp() {
+            return {
+                currentView: 'customer',
+                customerPage: 'home',
+                adminPage: 'dashboard',
+                darkMode: false,
+                selectedCategory: 'All',
+                showItemDetail: false,
+                showAddReview: false,
+                showAddMenuItem: false,
+                selectedItem: null,
+                itemQuantity: 1,
+                newReviewRating: 5,
+                newReviewComment: '',
+                cartItems: [],
+                
+                categories: ['All', 'Drinks', 'Desserts', 'Meals'],
+                
+                menuItems: [
+                    {
+                        id: 1,
+                        name: 'Margherita Pizza',
+                        description: 'Fresh tomatoes, mozzarella, and basil',
+                        price: 18.99,
+                        category: 'Meals',
+                        image: 'https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?w=300&h=200&fit=crop'
+                    },
+                    {
+                        id: 2,
+                        name: 'Caesar Salad',
+                        description: 'Crisp romaine lettuce with parmesan',
+                        price: 12.99,
+                        category: 'Meals',
+                        image: 'https://images.unsplash.com/photo-1546793665-c74683f339c1?w=300&h=200&fit=crop'
+                    },
+                    {
+                        id: 3,
+                        name: 'Tiramisu',
+                        description: 'Classic Italian dessert with coffee',
+                        price: 8.99,
+                        category: 'Desserts',
+                        image: 'https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=300&h=200&fit=crop'
+                    },
+                    {
+                        id: 4,
+                        name: 'Cappuccino',
+                        description: 'Rich espresso with steamed milk',
+                        price: 4.99,
+                        category: 'Drinks',
+                        image: 'https://images.unsplash.com/photo-1572442388796-11668a67e53d?w=300&h=200&fit=crop'
+                    },
+                    {
+                        id: 5,
+                        name: 'Pasta Carbonara',
+                        description: 'Creamy pasta with pancetta and egg',
+                        price: 16.99,
+                        category: 'Meals',
+                        image: 'https://images.unsplash.com/photo-1621996346565-e3dbc353d2e5?w=300&h=200&fit=crop'
+                    },
+                    {
+                        id: 6,
+                        name: 'Gelato',
+                        description: 'Artisanal Italian ice cream',
+                        price: 6.99,
+                        category: 'Desserts',
+                        image: 'https://images.unsplash.com/photo-1567206563064-6f60f40a2b57?w=300&h=200&fit=crop'
+                    }
+                ],
+                
+                customerOrders: [
+                    { id: 1001, status: 'Ready', total: 24.98, time: '2:30 PM' },
+                    { id: 1002, status: 'Pending', total: 18.99, time: '1:45 PM' },
+                    { id: 1003, status: 'Completed', total: 32.50, time: '12:15 PM' }
+                ],
+                
+                adminOrders: [
+                    { id: 1001, customer: 'John Doe', items: '2 items', total: 24.98, status: 'Ready', time: '2:30 PM' },
+                    { id: 1002, customer: 'Jane Smith', items: '1 item', total: 18.99, status: 'Pending', time: '1:45 PM' },
+                    { id: 1003, customer: 'Mike Johnson', items: '3 items', total: 32.50, status: 'Completed', time: '12:15 PM' },
+                    { id: 1004, customer: 'Sarah Wilson', items: '2 items', total: 21.98, status: 'Ready', time: '11:30 AM' },
+                    { id: 1005, customer: 'Tom Brown', items: '4 items', total: 45.50, status: 'Pending', time: '10:15 AM' }
+                ],
+                
+                reviews: [
+                    {
+                        id: 1,
+                        name: 'Alice Johnson',
+                        rating: 5,
+                        comment: 'Amazing food and great service! The pizza was perfect.',
+                        date: '2 days ago',
+                        avatar: 'https://images.unsplash.com/photo-1494790108755-2616b612b786?w=40&h=40&fit=crop&crop=face',
+                        photos: ['https://images.unsplash.com/photo-1565299624946-b28f40a0ca4b?w=100&h=100&fit=crop']
+                    },
+                    {
+                        id: 2,
+                        name: 'Bob Smith',
+                        rating: 4,
+                        comment: 'Good atmosphere and delicious pasta. Will come back!',
+                        date: '1 week ago',
+                        avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=40&h=40&fit=crop&crop=face',
+                        photos: null
+                    },
+                    {
+                        id: 3,
+                        name: 'Carol Davis',
+                        rating: 5,
+                        comment: 'Best Italian restaurant in town! The tiramisu is heavenly.',
+                        date: '2 weeks ago',
+                        avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=40&h=40&fit=crop&crop=face',
+                        photos: ['https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=100&h=100&fit=crop']
+                    }
+                ],
+                
+                availableRewards: [
+                    { id: 1, title: 'Free Dessert', points: 500, icon: 'fas fa-ice-cream', description: 'Get any dessert for free' },
+                    { id: 2, title: '10% Off Next Order', points: 750, icon: 'fas fa-percentage', description: 'Save 10% on your next purchase' },
+                    { id: 3, title: 'Free Drink', points: 300, icon: 'fas fa-coffee', description: 'Any beverage on the house' },
+                    { id: 4, title: 'Free Appetizer', points: 400, icon: 'fas fa-utensils', description: 'Start your meal with a free appetizer' }
+                ],
+                
+                get filteredMenuItems() {
+                    if (this.selectedCategory === 'All') {
+                        return this.menuItems;
+                    }
+                    return this.menuItems.filter(item => item.category === this.selectedCategory);
+                },
+                
+                get cartTotal() {
+                    return this.cartItems.reduce((total, item) => total + (item.price * item.quantity), 0);
+                },
+                
+                get adminPageTitle() {
+                    const titles = {
+                        dashboard: 'Dashboard',
+                        orders: 'Orders Management',
+                        menu: 'Menu Management',
+                        reviews: 'Reviews & Feedback',
+                        rewards: 'Rewards Management',
+                        settings: 'Settings'
+                    };
+                    return titles[this.adminPage] || 'Dashboard';
+                },
+                
+                toggleDarkMode() {
+                    this.darkMode = !this.darkMode;
+                    document.documentElement.classList.toggle('dark', this.darkMode);
+                },
+                
+                openItemDetail(item) {
+                    this.selectedItem = item;
+                    this.itemQuantity = 1;
+                    this.showItemDetail = true;
+                },
+                
+                addToCart(item) {
+                    const existingItem = this.cartItems.find(cartItem => cartItem.id === item.id);
+                    if (existingItem) {
+                        existingItem.quantity += 1;
+                    } else {
+                        this.cartItems.push({ ...item, quantity: 1 });
+                    }
+                },
+                
+                addToCartFromDetail() {
+                    const existingItem = this.cartItems.find(cartItem => cartItem.id === this.selectedItem.id);
+                    if (existingItem) {
+                        existingItem.quantity += this.itemQuantity;
+                    } else {
+                        this.cartItems.push({ ...this.selectedItem, quantity: this.itemQuantity });
+                    }
+                    this.showItemDetail = false;
+                },
+                
+                updateCartQuantity(itemId, newQuantity) {
+                    if (newQuantity <= 0) {
+                        this.removeFromCart(itemId);
+                        return;
+                    }
+                    const item = this.cartItems.find(cartItem => cartItem.id === itemId);
+                    if (item) {
+                        item.quantity = newQuantity;
+                    }
+                },
+                
+                removeFromCart(itemId) {
+                    this.cartItems = this.cartItems.filter(item => item.id !== itemId);
+                },
+                
+                proceedToCheckout() {
+                    alert('Proceeding to checkout...');
+                    // Here you would integrate with payment processing
+                },
+                
+                init() {
+                    // Initialize charts when admin dashboard loads
+                    this.$nextTick(() => {
+                        if (this.currentView === 'admin' && this.adminPage === 'dashboard') {
+                            this.initCharts();
+                        }
+                    });
+                    
+                    // Watch for admin page changes to initialize charts
+                    this.$watch('adminPage', (newPage) => {
+                        if (newPage === 'dashboard') {
+                            this.$nextTick(() => {
+                                this.initCharts();
+                            });
+                        }
+                    });
+                    
+                    // Watch for view changes to initialize charts
+                    this.$watch('currentView', (newView) => {
+                        if (newView === 'admin' && this.adminPage === 'dashboard') {
+                            this.$nextTick(() => {
+                                this.initCharts();
+                            });
+                        }
+                    });
+                },
+                
+                initCharts() {
+                    // Sales Chart
+                    const salesCtx = document.getElementById('salesChart');
+                    if (salesCtx) {
+                        new Chart(salesCtx, {
+                            type: 'line',
+                            data: {
+                                labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                                datasets: [{
+                                    label: 'Sales',
+                                    data: [1200, 1900, 1500, 2100, 1800, 2400, 2000],
+                                    borderColor: '#3b82f6',
+                                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                                    tension: 0.4
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    }
+                                },
+                                scales: {
+                                    y: {
+                                        beginAtZero: true
+                                    }
+                                }
+                            }
+                        });
+                    }
+                    
+                    // Top Items Chart
+                    const topItemsCtx = document.getElementById('topItemsChart');
+                    if (topItemsCtx) {
+                        new Chart(topItemsCtx, {
+                            type: 'doughnut',
+                            data: {
+                                labels: ['Pizza', 'Pasta', 'Salads', 'Desserts', 'Drinks'],
+                                datasets: [{
+                                    data: [35, 25, 15, 15, 10],
+                                    backgroundColor: [
+                                        '#3b82f6',
+                                        '#10b981',
+                                        '#f59e0b',
+                                        '#ef4444',
+                                        '#8b5cf6'
+                                    ]
+                                }]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                plugins: {
+                                    legend: {
+                                        position: 'bottom'
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+</html>

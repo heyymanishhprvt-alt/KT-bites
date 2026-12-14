@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "A food or beverage item on the KT Bites Cafe & Bistro menu.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "price": { "type": "number" },
+        "category": {
+          "type": "string",
+          "enum": ["Pizza", "Burger", "Sandwich", "Maggie", "Pasta", "Fries", "Breads", "Cold beverages", "Hot beverages"]
+        },
+        "serving": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "image": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "available": { "type": "boolean" },
+        "sortOrder": { "type": "number" }
+      },
+      "required": ["id", "name", "description", "price", "category", "serving", "image", "available", "sortOrder"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A customer food order tracked via an unguessable token.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "customerPhone": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{10}$" },
+        "orderType": { "type": "string", "enum": ["delivery", "pickup"] },
+        "address": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "itemsSummary": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Ready", "Completed", "Cancelled"] },
+        "paid": { "type": "boolean" },
+        "timeLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "customerName", "customerPhone", "orderType", "address", "notes", "itemsSummary", "items", "subtotal", "deliveryFee", "total", "status", "paid", "timeLabel", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer rating and feedback for KT Bites Cafe & Bistro.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "dateLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "avatar": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "rating", "comment", "dateLabel", "avatar", "createdAt"]
+    },
+    "RewardProgram": {
+      "title": "RewardProgram",
+      "description": "Streak reward tier offered to repeat customers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "points": { "type": "number" },
+        "streakDay": { "type": "number" },
+        "valueInr": { "type": "number" },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 }
+      },
+      "required": ["id", "title", "points", "streakDay", "valueInr", "icon", "description"]
+    },
+    "CafeSettings": {
+      "title": "CafeSettings",
+      "description": "Global storefront and operational configuration for KT Bites.",
+      "type": "object",
+      "properties": {
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "isOpen": { "type": "boolean" },
+        "deliveryFee": { "type": "number" },
+        "freeDeliveryThreshold": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "primaryColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "googleReviewUrl": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopName", "tagline", "description", "address", "phone", "isOpen", "deliveryFee", "freeDeliveryThreshold", "minOrder", "primaryColor", "googleReviewUrl", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/menu_items/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Publicly readable cafe menu items editable only by verified admins."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Guest and customer orders keyed by unguessable tracking token IDs; listing restricted to verified admins."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Publicly readable customer reviews with validated guest submission and admin moderation."
+    },
+    "/rewards/{rewardId}": {
+      "schema": { "$ref": "#/entities/RewardProgram" },
+      "description": "Streak reward milestones managed by admins."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CafeSettings" },
+      "description": "Cafe configuration settings."
+    }
+  }
+}

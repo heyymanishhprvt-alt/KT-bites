@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-primary-50: #fdf5ea;
+  --color-primary-100: #f7e3b5;
+  --color-primary-200: #efc88a;
+  --color-primary-400: #e59c4d;
+  --color-primary-500: #d9822b;
+  --color-primary-600: #b86619;
+  --color-primary-700: #8c4812;
+  --color-primary-900: #4a2410;
+  --color-coffee-900: #4a2410;
+  --color-cream-100: #f7e3b5;
+  --color-leaf-600: #5b7a2a;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
