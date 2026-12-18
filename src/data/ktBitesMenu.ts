@@ -1,4 +1,4 @@
-import type { CafeSettings, MenuCategory, MenuItem, OrderRecord, ReviewItem, RewardProgram } from '../types.ts';
+import type { CafeSettings, MenuCategory, MenuItem, RewardProgram } from '../types.ts';
 
 export const KT_ASSETS = {
   logo: '/src/assets/images/kt_bites_logo_1797247571514.jpg',
@@ -93,33 +93,6 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
   { id: 'hot_hot_coffee', name: 'Hot Coffee', description: 'Warm frothy café-style milk coffee', price: 30, category: 'Hot beverages', serving: 'Serves 1', image: KT_ASSETS.beverages, available: true, sortOrder: 51 },
 ];
 
-export const INITIAL_REVIEWS: ReviewItem[] = [
-  {
-    id: 'rev_1',
-    name: 'Aarav Sharma',
-    rating: 5,
-    comment: 'Tandoori Paneer Pizza and Thick Cold Coffee are unbeatable in Manendragarh!',
-    dateLabel: '2 days ago',
-    avatar: KT_ASSETS.logo,
-  },
-  {
-    id: 'rev_2',
-    name: 'Priya Verma',
-    rating: 5,
-    comment: 'Super fast ordering and the Cheese Corn Maggie arrived piping hot.',
-    dateLabel: '5 days ago',
-    avatar: KT_ASSETS.logo,
-  },
-  {
-    id: 'rev_3',
-    name: 'Rohan Gupta',
-    rating: 4,
-    comment: 'Cozy vibe, loved the Peri Peri Fries and Oreo Shake combo.',
-    dateLabel: '1 week ago',
-    avatar: KT_ASSETS.logo,
-  },
-];
-
 export const INITIAL_REWARDS: RewardProgram[] = [
   {
     id: 'reward_day_3',
@@ -161,68 +134,5 @@ export const INITIAL_SETTINGS: CafeSettings = {
   freeDeliveryThreshold: 199,
   minOrder: 99,
   primaryColor: '#D9822B',
-  googleReviewUrl: 'https://g.page/r/kt-bites-manendragarh/review',
+  googleReviewUrl: '',
 };
-
-export const DEMO_ADMIN_ORDERS: OrderRecord[] = [
-  {
-    id: 'demo_order_1001_tracking',
-    orderCode: 'KT-1001',
-    customerName: 'Ananya Tiwari',
-    customerPhone: '9826101122',
-    orderType: 'delivery',
-    address: 'Station Road, Manendragarh',
-    notes: 'Extra oregano please',
-    itemsSummary: '2 items',
-    items: [
-      { id: 'pizza_tandoori_paneer', name: 'Tandoori Paneer Pizza', price: 169, quantity: 1 },
-      { id: 'cold_thick_cold_coffee', name: 'Thick Cold Coffee', price: 109, quantity: 1 },
-    ],
-    subtotal: 278,
-    deliveryFee: 0,
-    total: 278,
-    status: 'Ready',
-    paid: true,
-    timeLabel: '2:30 PM',
-  },
-  {
-    id: 'demo_order_1002_tracking',
-    orderCode: 'KT-1002',
-    customerName: 'Vikram Singh',
-    customerPhone: '9826102233',
-    orderType: 'delivery',
-    address: 'Vivekanand Nagar, Manendragarh',
-    notes: '',
-    itemsSummary: '2 items',
-    items: [
-      { id: 'burger_crazy_cheese', name: 'Crazy Cheese Burger', price: 119, quantity: 1 },
-      { id: 'fries_peri_peri', name: 'Peri Peri Fries', price: 89, quantity: 1 },
-    ],
-    subtotal: 208,
-    deliveryFee: 0,
-    total: 208,
-    status: 'Pending',
-    paid: false,
-    timeLabel: '1:45 PM',
-  },
-  {
-    id: 'demo_order_1003_tracking',
-    orderCode: 'KT-1003',
-    customerName: 'Sneha Patel',
-    customerPhone: '9826103344',
-    orderType: 'pickup',
-    address: '',
-    notes: '',
-    itemsSummary: '2 items',
-    items: [
-      { id: 'pasta_pink_sauce', name: 'Pink Sauce Pasta', price: 149, quantity: 1 },
-      { id: 'cold_mint_mojito', name: 'Mint Mojito', price: 79, quantity: 1 },
-    ],
-    subtotal: 228,
-    deliveryFee: 0,
-    total: 228,
-    status: 'Completed',
-    paid: true,
-    timeLabel: '12:15 PM',
-  },
-];

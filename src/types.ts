@@ -25,6 +25,11 @@ export interface CartItem extends MenuItem {
   quantity: number;
 }
 
+export interface CartLine {
+  id: string;
+  quantity: number;
+}
+
 export type OrderStatus = 'Pending' | 'Ready' | 'Completed' | 'Cancelled';
 
 export interface OrderLineItem {
@@ -36,6 +41,7 @@ export interface OrderLineItem {
 
 export interface OrderRecord {
   id: string;
+  uid?: string;
   orderCode: string;
   customerName: string;
   customerPhone: string;
@@ -59,8 +65,6 @@ export interface ReviewItem {
   name: string;
   rating: number;
   comment: string;
-  dateLabel: string;
-  avatar: string;
   createdAt?: unknown;
 }
 

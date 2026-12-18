@@ -3,201 +3,182 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global safety net: default deny
+    // Everything not matched below is denied.
     match /{document=**} {
       allow read, write: if false;
-    }
-
-    // --- Global Helpers ---
-    function incoming() {
-      return request.resource.data;
-    }
-
-    function existing() {
-      return resource.data;
     }
 
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
     function isAdmin() {
-      return isVerifiedUser() && (
+      return isSignedIn() && request.auth.token.email_verified == true && (
         request.auth.token.email == 'manishhprvt@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
-    // --- Validation Blueprints ---
-    function isValidMenuItem(data) {
-      return data.keys().hasAll(['id', 'name', 'description', 'price', 'category', 'serving', 'image', 'available', 'sortOrder']) &&
-        data.keys().hasOnly(['id', 'name', 'description', 'price', 'category', 'serving', 'image', 'available', 'sortOrder']) &&
-        isValidId(data.id) &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-        data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
-        (data.price is int || data.price is float) && data.price > 0 && data.price <= 50000 &&
-        data.category in ['Pizza', 'Burger', 'Sandwich', 'Maggie', 'Pasta', 'Fries', 'Breads', 'Cold beverages', 'Hot beverages'] &&
-        data.serving is string && data.serving.size() >= 1 && data.serving.size() <= 40 &&
-        data.image is string && data.image.size() >= 1 && data.image.size() <= 300 &&
-        data.available is bool &&
-        (data.sortOrder is int || data.sortOrder is float) && data.sortOrder >= 0 && data.sortOrder <= 1000;
+    function isValidId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_\\-]{1,128}$');
     }
 
-    function isValidOrderBase(data) {
-      return data.keys().hasAll([
-          'orderCode', 'customerName', 'customerPhone', 'orderType', 'address',
-          'notes', 'itemsSummary', 'items', 'subtotal', 'deliveryFee', 'total',
-          'status', 'paid', 'timeLabel', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'orderCode', 'customerName', 'customerPhone', 'orderType', 'address',
-          'notes', 'itemsSummary', 'items', 'subtotal', 'deliveryFee', 'total',
-          'status', 'paid', 'timeLabel', 'createdAt', 'updatedAt'
-        ]) &&
-        data.orderCode is string && data.orderCode.size() >= 4 && data.orderCode.size() <= 24 &&
-        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
-        data.customerPhone is string && data.customerPhone.matches('^[0-9]{10}$') &&
-        data.orderType in ['delivery', 'pickup'] &&
-        data.address is string && data.address.size() <= 240 &&
-        (data.orderType == 'pickup' || data.address.size() >= 3) &&
-        data.notes is string && data.notes.size() <= 240 &&
-        data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 120 &&
-        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
-        data.items[0] is map &&
-        (data.subtotal is int || data.subtotal is float) && data.subtotal >= 0 && data.subtotal <= 100000 &&
-        (data.deliveryFee is int || data.deliveryFee is float) && data.deliveryFee >= 0 && data.deliveryFee <= 500 &&
-        (data.total is int || data.total is float) && data.total > 0 && data.total <= 100500 &&
-        data.status in ['Pending', 'Ready', 'Completed', 'Cancelled'] &&
-        data.paid is bool &&
-        data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 32 &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+    // ---------- Order validation ----------
+    // Prices, names and availability are checked against catalog/current,
+    // which only admins can write. Rules cannot loop, so lines are unrolled
+    // (max 12 different items per order).
+
+    function lineOk(items, i, cat) {
+      return items.size() <= i || (
+        items[i].keys().hasOnly(['id', 'name', 'price', 'quantity']) &&
+        cat[items[i].id].available == true &&
+        items[i].name == cat[items[i].id].name &&
+        items[i].price == cat[items[i].id].price &&
+        items[i].quantity is int &&
+        items[i].quantity >= 1 && items[i].quantity <= 20
+      );
     }
 
-    function isValidOrderCreate(data) {
-      return isValidOrderBase(data) &&
-        data.status == 'Pending' &&
-        data.paid == false &&
-        data.createdAt == request.time &&
-        data.updatedAt == request.time;
+    function lineTotal(items, i) {
+      return items.size() > i ? items[i].price * items[i].quantity : 0;
     }
 
-    function isValidOrderUpdate(data) {
-      return isValidOrderBase(data) &&
-        data.createdAt == existing().createdAt &&
-        data.updatedAt == request.time;
+    function itemsOk(items) {
+      let cat = get(/databases/$(database)/documents/catalog/current).data.items;
+      return items is list && items.size() >= 1 && items.size() <= 12 &&
+        lineOk(items, 0, cat) && lineOk(items, 1, cat) && lineOk(items, 2, cat) &&
+        lineOk(items, 3, cat) && lineOk(items, 4, cat) && lineOk(items, 5, cat) &&
+        lineOk(items, 6, cat) && lineOk(items, 7, cat) && lineOk(items, 8, cat) &&
+        lineOk(items, 9, cat) && lineOk(items, 10, cat) && lineOk(items, 11, cat);
     }
 
-    function isValidReview(data) {
-      return data.keys().hasAll(['name', 'rating', 'comment', 'dateLabel', 'avatar', 'createdAt']) &&
-        data.keys().hasOnly(['name', 'rating', 'comment', 'dateLabel', 'avatar', 'createdAt']) &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-        (data.rating is int || data.rating is float) && data.rating >= 1 && data.rating <= 5 &&
-        data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 500 &&
-        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40 &&
-        data.avatar is string && data.avatar.size() >= 1 && data.avatar.size() <= 300 &&
-        data.createdAt is timestamp && data.createdAt == request.time;
+    function itemsTotal(items) {
+      return lineTotal(items, 0) + lineTotal(items, 1) + lineTotal(items, 2) +
+        lineTotal(items, 3) + lineTotal(items, 4) + lineTotal(items, 5) +
+        lineTotal(items, 6) + lineTotal(items, 7) + lineTotal(items, 8) +
+        lineTotal(items, 9) + lineTotal(items, 10) + lineTotal(items, 11);
     }
 
-    function isValidReward(data) {
-      return data.keys().hasAll(['id', 'title', 'points', 'streakDay', 'valueInr', 'icon', 'description']) &&
-        data.keys().hasOnly(['id', 'title', 'points', 'streakDay', 'valueInr', 'icon', 'description']) &&
-        isValidId(data.id) &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
-        (data.points is int || data.points is float) && data.points >= 0 && data.points <= 100000 &&
-        (data.streakDay is int || data.streakDay is float) && data.streakDay >= 1 && data.streakDay <= 365 &&
-        (data.valueInr is int || data.valueInr is float) && data.valueInr >= 0 && data.valueInr <= 50000 &&
-        data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40 &&
-        data.description is string && data.description.size() >= 1 && data.description.size() <= 200;
+    function moneyOk(d) {
+      let shop = get(/databases/$(database)/documents/settings/cafe).data;
+      let fee = (d.orderType == 'pickup' || d.subtotal > shop.freeDeliveryThreshold) ? 0 : shop.deliveryFee;
+      return shop.isOpen == true &&
+        d.subtotal == itemsTotal(d.items) &&
+        d.subtotal >= shop.minOrder &&
+        d.deliveryFee == fee &&
+        d.total == d.subtotal + fee;
     }
 
-    function isValidSettings(data) {
-      return data.keys().hasAll([
-          'shopName', 'tagline', 'description', 'address', 'phone',
-          'isOpen', 'deliveryFee', 'freeDeliveryThreshold', 'minOrder',
-          'primaryColor', 'googleReviewUrl', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'shopName', 'tagline', 'description', 'address', 'phone',
-          'isOpen', 'deliveryFee', 'freeDeliveryThreshold', 'minOrder',
-          'primaryColor', 'googleReviewUrl', 'updatedAt'
-        ]) &&
-        data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 80 &&
-        data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 120 &&
-        data.description is string && data.description.size() >= 1 && data.description.size() <= 240 &&
-        data.address is string && data.address.size() >= 1 && data.address.size() <= 200 &&
-        data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 30 &&
-        data.isOpen is bool &&
-        (data.deliveryFee is int || data.deliveryFee is float) && data.deliveryFee >= 0 && data.deliveryFee <= 500 &&
-        (data.freeDeliveryThreshold is int || data.freeDeliveryThreshold is float) && data.freeDeliveryThreshold >= 0 && data.freeDeliveryThreshold <= 10000 &&
-        (data.minOrder is int || data.minOrder is float) && data.minOrder >= 0 && data.minOrder <= 5000 &&
-        data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 16 &&
-        data.googleReviewUrl is string && data.googleReviewUrl.size() <= 300 &&
-        data.updatedAt is timestamp && data.updatedAt == request.time;
+    function orderShapeOk(d) {
+      let keys = ['uid', 'orderCode', 'customerName', 'customerPhone', 'orderType', 'address',
+        'notes', 'itemsSummary', 'items', 'subtotal', 'deliveryFee', 'total',
+        'status', 'paid', 'timeLabel', 'createdAt', 'updatedAt'];
+      return d.keys().hasAll(keys) && d.keys().hasOnly(keys) &&
+        d.uid == request.auth.uid &&
+        d.orderCode is string && d.orderCode.matches('^KT-[A-Z0-9]{6}$') &&
+        d.customerName is string && d.customerName.size() >= 1 && d.customerName.size() <= 80 &&
+        d.customerPhone is string && d.customerPhone.matches('^[6-9][0-9]{9}$') &&
+        d.orderType in ['delivery', 'pickup'] &&
+        d.address is string && d.address.size() <= 240 &&
+        (d.orderType == 'pickup' || d.address.size() >= 3) &&
+        d.notes is string && d.notes.size() <= 240 &&
+        d.itemsSummary is string && d.itemsSummary.size() >= 1 && d.itemsSummary.size() <= 40 &&
+        d.timeLabel is string && d.timeLabel.size() >= 1 && d.timeLabel.size() <= 32 &&
+        d.status == 'Pending' && d.paid == false &&
+        d.createdAt == request.time && d.updatedAt == request.time;
     }
 
-    // --- Collection Match Blocks ---
-
-    // Startup connection check document
-    match /test/connection {
-      allow get: if true;
+    // The same batch must stamp this user's rate limit with this order's ID,
+    // so one stamp can never cover several orders.
+    function stampedFor(orderId) {
+      let stamp = getAfter(/databases/$(database)/documents/rate_limits/$(request.auth.uid)).data;
+      return stamp.orderId == orderId && stamp.lastOrderAt == request.time;
     }
 
-    // Admin roster (read own record only; managed via Firebase Console / bootstrapped admin email)
+    function statusMoveOk(from, to) {
+      return from == to ||
+        (from == 'Pending' && to in ['Ready', 'Completed', 'Cancelled']) ||
+        (from == 'Ready' && to in ['Pending', 'Completed', 'Cancelled']);
+    }
+
+    // ---------- Collections ----------
+
     match /admins/{uid} {
       allow get: if isSignedIn() && request.auth.uid == uid;
-      allow list, write: if false;
     }
 
-    // Menu items: public catalog read; admin-only writes
+    match /catalog/{docId} {
+      allow get: if true;
+      allow create, update: if isAdmin() && docId == 'current' && request.resource.data.items is map;
+    }
+
     match /menu_items/{itemId} {
-      allow get: if isValidId(itemId);
-      allow list: if true;
-      allow create, update: if isAdmin() && isValidId(itemId) && isValidMenuItem(incoming());
-      allow delete: if isAdmin() && isValidId(itemId);
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(itemId) &&
+        request.resource.data.keys().hasOnly(['id', 'name', 'description', 'price', 'category', 'serving', 'image', 'available', 'sortOrder']) &&
+        request.resource.data.id == itemId &&
+        request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80 &&
+        request.resource.data.description is string && request.resource.data.description.size() <= 200 &&
+        request.resource.data.price is int && request.resource.data.price >= 1 && request.resource.data.price <= 50000 &&
+        request.resource.data.available is bool;
+      allow delete: if isAdmin();
     }
 
-    // Orders: guest create with strict schema; guest tracking via long random ID; admin full access
+    match /rate_limits/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn() && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['lastOrderAt', 'orderId']) &&
+        request.resource.data.lastOrderAt == request.time;
+      allow update: if isSignedIn() && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['lastOrderAt', 'orderId']) &&
+        request.resource.data.lastOrderAt == request.time &&
+        request.time > resource.data.lastOrderAt + duration.value(60, 's');
+    }
+
     match /orders/{orderId} {
-      allow get: if isValidId(orderId) && (isAdmin() || orderId.size() >= 20);
+      // Customers read only their own orders. Listing is admin-only.
+      allow get: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow list: if isAdmin();
-      allow create: if isValidId(orderId) && orderId.size() >= 20 && isValidOrderCreate(incoming());
-      allow update: if isAdmin() && isValidId(orderId) && isValidOrderUpdate(incoming()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paid', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(orderId);
+      allow create: if isSignedIn() && isValidId(orderId) && orderId.size() >= 20 &&
+        orderShapeOk(request.resource.data) &&
+        itemsOk(request.resource.data.items) &&
+        moneyOk(request.resource.data) &&
+        stampedFor(orderId);
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paid', 'updatedAt']) &&
+        statusMoveOk(resource.data.status, request.resource.data.status) &&
+        request.resource.data.paid is bool &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
     }
 
-    // Reviews: public read; validated guest create; admin moderation
+    // One review per account/device: the document ID is the user's uid.
     match /reviews/{reviewId} {
-      allow get: if isValidId(reviewId);
-      allow list: if true;
-      allow create: if isValidId(reviewId) && isValidReview(incoming());
-      allow update: if isAdmin() && isValidId(reviewId) && isValidReview(incoming());
-      allow delete: if isAdmin() && isValidId(reviewId);
+      allow read: if true;
+      allow create: if isSignedIn() && reviewId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['name', 'rating', 'comment', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['name', 'rating', 'comment', 'createdAt']) &&
+        request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80 &&
+        request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5 &&
+        request.resource.data.comment is string && request.resource.data.comment.size() >= 1 && request.resource.data.comment.size() <= 500 &&
+        request.resource.data.createdAt == request.time;
+      allow delete: if isAdmin();
     }
 
-    // Rewards: public read; admin write
     match /rewards/{rewardId} {
-      allow get: if isValidId(rewardId);
-      allow list: if true;
-      allow create, update: if isAdmin() && isValidId(rewardId) && isValidReward(incoming());
-      allow delete: if isAdmin() && isValidId(rewardId);
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
-    // Storefront settings: public read; admin write
     match /settings/{settingId} {
-      allow get: if isValidId(settingId);
-      allow list: if true;
-      allow create, update: if isAdmin() && isValidId(settingId) && isValidSettings(incoming());
-      allow delete: if isAdmin() && isValidId(settingId);
+      allow get: if true;
+      allow create, update: if isAdmin() && settingId == 'cafe' &&
+        request.resource.data.isOpen is bool &&
+        request.resource.data.deliveryFee is int && request.resource.data.deliveryFee >= 0 && request.resource.data.deliveryFee <= 500 &&
+        request.resource.data.freeDeliveryThreshold is int && request.resource.data.freeDeliveryThreshold >= 0 &&
+        request.resource.data.minOrder is int && request.resource.data.minOrder >= 0 && request.resource.data.minOrder <= 5000 &&
+        (request.resource.data.googleReviewUrl == '' || request.resource.data.googleReviewUrl.matches('^https://.*')) &&
+        request.resource.data.updatedAt == request.time;
     }
   }
 }

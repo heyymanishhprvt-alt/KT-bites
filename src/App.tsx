@@ -1,9 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
+  FieldPath,
+  Timestamp,
   collection,
   deleteDoc,
+  deleteField,
   doc,
+  getDoc,
+  getDocFromServer,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -11,30 +17,19 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
+  writeBatch,
 } from 'firebase/firestore';
-import { ArrowLeftRight } from 'lucide-react';
 import { AdminView } from './components/AdminView.tsx';
-import { CustomerView, type CustomerPage } from './components/CustomerView.tsx';
+import { CustomerView, type CheckoutPayload, type CustomerPage } from './components/CustomerView.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import {
-  DEMO_ADMIN_ORDERS,
-  INITIAL_MENU_ITEMS,
-  INITIAL_REVIEWS,
-  INITIAL_REWARDS,
-  INITIAL_SETTINGS,
-  KT_ASSETS,
-} from './data/ktBitesMenu.ts';
-import {
-  ADMIN_EMAIL,
-  auth,
-  db,
-  googleProvider,
-  handleFirestoreError,
-  OperationType,
-} from './firebase.ts';
+import { Backdrop, useEffects } from './components/Effects.tsx';
+import { INITIAL_MENU_ITEMS, INITIAL_REWARDS, INITIAL_SETTINGS } from './data/ktBitesMenu.ts';
+import { ADMIN_EMAIL, auth, db, ensureSignedIn, googleProvider } from './firebase.ts';
+import { cartTotals, resolveCart, setQuantity } from './lib/logic.ts';
 import type {
   CafeSettings,
-  CartItem,
+  CartLine,
   MenuItem,
   OrderRecord,
   OrderStatus,
@@ -42,510 +37,380 @@ import type {
   RewardProgram,
 } from './types.ts';
 
-const GUEST_TOKENS_KEY = 'kt_bites_order_tokens_v1';
-const CART_STORAGE_KEY = 'kt_bites_cart_v1';
+const ORDERS_KEY = 'kt_bites_order_tokens_v2';
+const CART_KEY = 'kt_bites_cart_v2';
+const THEME_KEY = 'kt_bites_dark';
 
-function playOrderAlertChime(): void {
+function load<T>(key: string, fallback: T): T {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const notes = [659.25, 880];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-      gain.gain.setValueAtTime(0.08, now + idx * 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.14);
-      osc.stop(now + idx * 0.14 + 0.32);
-    });
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
-    // Ignore audio context restrictions before user gesture
+    return fallback;
   }
 }
 
+function useStored<T>(key: string, fallback: T) {
+  const [value, setValue] = useState<T>(() => load(key, fallback));
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Storage full or blocked: the app still works for this visit.
+    }
+  }, [key, value]);
+  return [value, setValue] as const;
+}
+
+function playChime(): void {
+  try {
+    const ctx = new AudioContext();
+    [659.25, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = ctx.currentTime + i * 0.14;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.1, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.32);
+    });
+    setTimeout(() => void ctx.close(), 800);
+  } catch {
+    // Browsers block audio until the page has been tapped once.
+  }
+}
+
+const catalogEntry = (m: MenuItem) => ({ name: m.name, price: m.price, available: m.available });
+
 function AppContent() {
-  const [currentView, setCurrentView] = useState<'customer' | 'admin'>('customer');
-  const [customerPage, setCustomerPage] = useState<CustomerPage>('home');
-  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [view, setView] = useState<'customer' | 'admin'>(() =>
+    window.location.hash === '#admin' ? 'admin' : 'customer'
+  );
+  const [page, setPage] = useState<CustomerPage>('home');
+  const [darkMode, setDarkMode] = useStored<boolean>(THEME_KEY, false);
+  const [lines, setLines] = useStored<CartLine[]>(CART_KEY, []);
+  const [orderIds, setOrderIds] = useStored<string[]>(ORDERS_KEY, []);
 
-  const [authReady, setAuthReady] = useState<boolean>(false);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [notice, setNotice] = useState('');
 
-  const [menuItems, setMenuItems] = useState<MenuItem[]>(INITIAL_MENU_ITEMS);
-  const [reviews, setReviews] = useState<ReviewItem[]>(INITIAL_REVIEWS);
+  const [menu, setMenu] = useState<MenuItem[]>(INITIAL_MENU_ITEMS);
+  const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [rewards, setRewards] = useState<RewardProgram[]>(INITIAL_REWARDS);
   const [settings, setSettings] = useState<CafeSettings>(INITIAL_SETTINGS);
+  // null = still checking, false = owner has not published the menu yet.
+  const [published, setPublished] = useState<boolean | null>(null);
 
-  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
-    try {
-      const raw = localStorage.getItem(CART_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as CartItem[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
+  const [adminOrders, setAdminOrders] = useState<OrderRecord[]>([]);
 
-  const [guestTokens, setGuestTokens] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(GUEST_TOKENS_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  useEffects();
 
-  const [customerOrders, setCustomerOrders] = useState<OrderRecord[]>([]);
-  const [adminOrders, setAdminOrders] = useState<OrderRecord[]>(DEMO_ADMIN_ORDERS);
-  const prevPendingCountRef = useRef<number>(0);
-
-  const isAdminAuthenticated = Boolean(
-    currentUser?.emailVerified && currentUser?.email === ADMIN_EMAIL
-  );
-
-  // Sync cart to localStorage
   useEffect(() => {
-    try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [cartItems]);
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
 
-  // Sync guest order tokens to localStorage
   useEffect(() => {
-    try {
-      localStorage.setItem(GUEST_TOKENS_KEY, JSON.stringify(guestTokens));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [guestTokens]);
-
-  // Auth listener
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setCurrentUser(user);
-      setAuthReady(true);
-    });
-    return unsubscribe;
+    const onHash = () => setView(window.location.hash === '#admin' ? 'admin' : 'customer');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Public Firestore listeners (menu, reviews, rewards, settings)
   useEffect(() => {
-    const unsubMenu = onSnapshot(
-      query(collection(db, 'menu_items'), orderBy('sortOrder', 'asc'), limit(100)),
-      (snapshot) => {
-        if (!snapshot.empty) {
-          const loaded = snapshot.docs.map((d) => ({
-            ...(d.data() as Omit<MenuItem, 'id'>),
-            id: d.id,
-          }));
-          setMenuItems(loaded);
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), 4500);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  useEffect(
+    () =>
+      onAuthStateChanged(auth, (next) => {
+        setUser(next);
+        setIsAdmin(false);
+        if (!next || next.isAnonymous || !next.emailVerified) return;
+        if (next.email === ADMIN_EMAIL) {
+          setIsAdmin(true);
+          return;
         }
-      },
-      (error) => {
-        console.warn('Menu listener fallback active:', error.message);
-      }
-    );
-
-    const unsubReviews = onSnapshot(
-      query(collection(db, 'reviews'), orderBy('createdAt', 'desc'), limit(50)),
-      (snapshot) => {
-        if (!snapshot.empty) {
-          const loaded = snapshot.docs.map((d) => ({
-            ...(d.data() as Omit<ReviewItem, 'id'>),
-            id: d.id,
-          }));
-          setReviews(loaded);
-        }
-      },
-      (error) => {
-        console.warn('Reviews listener fallback active:', error.message);
-      }
-    );
-
-    const unsubRewards = onSnapshot(
-      query(collection(db, 'rewards'), orderBy('streakDay', 'asc'), limit(20)),
-      (snapshot) => {
-        if (!snapshot.empty) {
-          const loaded = snapshot.docs.map((d) => ({
-            ...(d.data() as Omit<RewardProgram, 'id'>),
-            id: d.id,
-          }));
-          setRewards(loaded);
-        }
-      },
-      (error) => {
-        console.warn('Rewards listener fallback active:', error.message);
-      }
-    );
-
-    const unsubSettings = onSnapshot(
-      doc(db, 'settings', 'cafe'),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          setSettings(snapshot.data() as CafeSettings);
-        }
-      },
-      (error) => {
-        console.warn('Settings listener fallback active:', error.message);
-      }
-    );
-
-    return () => {
-      unsubMenu();
-      unsubReviews();
-      unsubRewards();
-      unsubSettings();
-    };
-  }, []);
-
-  // Track guest's own orders via private random tracking tokens
-  useEffect(() => {
-    if (guestTokens.length === 0) {
-      setCustomerOrders([]);
-      return;
-    }
-
-    const recentTokens = guestTokens.slice(0, 10);
-    const orderMap = new Map<string, OrderRecord>();
-
-    const unsubscribers = recentTokens.map((token) =>
-      onSnapshot(
-        doc(db, 'orders', token),
-        (snapshot) => {
-          if (snapshot.exists()) {
-            orderMap.set(token, {
-              ...(snapshot.data() as Omit<OrderRecord, 'id'>),
-              id: snapshot.id,
-            });
-            const ordered = recentTokens
-              .map((t) => orderMap.get(t))
-              .filter((o): o is OrderRecord => Boolean(o));
-            setCustomerOrders(ordered);
-          }
-        },
-        (error) => {
-          console.warn('Order tracking listener:', error.message);
-        }
-      )
-    );
-
-    return () => {
-      unsubscribers.forEach((unsub) => unsub());
-    };
-  }, [guestTokens]);
-
-  // Admin live orders listener (strictly gated on verified admin auth)
-  useEffect(() => {
-    if (!authReady || !isAdminAuthenticated) {
-      return;
-    }
-
-    const ordersQuery = query(
-      collection(db, 'orders'),
-      orderBy('createdAt', 'desc'),
-      limit(50)
-    );
-
-    const unsubscribe = onSnapshot(
-      ordersQuery,
-      (snapshot) => {
-        const liveOrders = snapshot.docs.map((d) => ({
-          ...(d.data() as Omit<OrderRecord, 'id'>),
-          id: d.id,
-        }));
-        const pending = liveOrders.filter((o) => o.status === 'Pending').length;
-        if (pending > prevPendingCountRef.current && currentView === 'admin') {
-          playOrderAlertChime();
-        }
-        prevPendingCountRef.current = pending;
-        setAdminOrders(liveOrders.length > 0 ? liveOrders : DEMO_ADMIN_ORDERS);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'orders');
-      }
-    );
-
-    return unsubscribe;
-  }, [authReady, isAdminAuthenticated, currentView]);
-
-  const toggleDarkMode = useCallback(() => {
-    setDarkMode((prev) => {
-      const next = !prev;
-      document.documentElement.classList.toggle('dark', next);
-      return next;
-    });
-  }, []);
-
-  const addToCart = useCallback((item: MenuItem, quantity = 1) => {
-    if (!item.available) return;
-    setCartItems((prev) => {
-      const existing = prev.find((c) => c.id === item.id);
-      if (existing) {
-        return prev.map((c) =>
-          c.id === item.id ? { ...c, quantity: c.quantity + quantity } : c
-        );
-      }
-      return [...prev, { ...item, quantity }];
-    });
-  }, []);
-
-  const updateCartQuantity = useCallback((itemId: string, newQuantity: number) => {
-    if (newQuantity <= 0) {
-      setCartItems((prev) => prev.filter((c) => c.id !== itemId));
-      return;
-    }
-    setCartItems((prev) =>
-      prev.map((c) => (c.id === itemId ? { ...c, quantity: newQuantity } : c))
-    );
-  }, []);
-
-  const removeFromCart = useCallback((itemId: string) => {
-    setCartItems((prev) => prev.filter((c) => c.id !== itemId));
-  }, []);
-
-  const handlePlaceOrder = useCallback(
-    async (payload: {
-      customerName: string;
-      customerPhone: string;
-      orderType: 'delivery' | 'pickup';
-      address: string;
-      notes: string;
-    }) => {
-      const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const deliveryFee =
-        payload.orderType === 'pickup' || subtotal > settings.freeDeliveryThreshold
-          ? 0
-          : settings.deliveryFee;
-      const total = subtotal + deliveryFee;
-      const totalQty = cartItems.reduce((sum, item) => sum + item.quantity, 0);
-
-      const trackingId = `kt_${crypto.randomUUID().replace(/-/g, '')}`;
-      const orderCode = `KT-${Math.floor(1000 + Math.random() * 9000)}`;
-      const timeLabel = new Date().toLocaleTimeString('en-IN', {
-        hour: 'numeric',
-        minute: '2-digit',
-      });
-
-      const orderDoc = {
-        orderCode,
-        customerName: payload.customerName,
-        customerPhone: payload.customerPhone,
-        orderType: payload.orderType,
-        address: payload.address,
-        notes: payload.notes,
-        itemsSummary: `${totalQty} ${totalQty === 1 ? 'item' : 'items'}`,
-        items: cartItems.map((c) => ({
-          id: c.id,
-          name: c.name,
-          price: c.price,
-          quantity: c.quantity,
-        })),
-        subtotal,
-        deliveryFee,
-        total,
-        status: 'Pending' as OrderStatus,
-        paid: false,
-        timeLabel,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
-      try {
-        await setDoc(doc(db, 'orders', trackingId), orderDoc);
-      } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `orders/${trackingId}`);
-      }
-
-      setGuestTokens((prev) => [trackingId, ...prev.slice(0, 9)]);
-      setCartItems([]);
-      setCustomerPage('orders');
-    },
-    [cartItems, settings.deliveryFee, settings.freeDeliveryThreshold]
-  );
-
-  const handleSubmitReview = useCallback(
-    async (payload: { name: string; rating: number; comment: string }) => {
-      const reviewId = `rev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const reviewDoc = {
-        name: payload.name,
-        rating: payload.rating,
-        comment: payload.comment,
-        dateLabel: 'Just now',
-        avatar: KT_ASSETS.logo,
-        createdAt: serverTimestamp(),
-      };
-
-      try {
-        await setDoc(doc(db, 'reviews', reviewId), reviewDoc);
-      } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `reviews/${reviewId}`);
-      }
-    },
+        // Staff: a document at admins/{uid}, added in the Firebase console.
+        getDoc(doc(db, 'admins', next.uid))
+          .then((snap) => auth.currentUser?.uid === next.uid && setIsAdmin(snap.exists()))
+          .catch(() => setIsAdmin(false));
+      }),
     []
   );
 
-  const handleAdminSignIn = useCallback(async () => {
-    await signInWithPopup(auth, googleProvider);
+  useEffect(() => {
+    const warn = (what: string) => (error: Error) => console.warn(`${what} listener:`, error.message);
+    const unsubs = [
+      onSnapshot(
+        doc(db, 'settings', 'cafe'),
+        (snap) => {
+          if (snap.exists()) setSettings({ ...INITIAL_SETTINGS, ...(snap.data() as CafeSettings) });
+        },
+        warn('Settings')
+      ),
+      // The price list is what makes ordering possible, so it marks "published".
+      onSnapshot(
+        doc(db, 'catalog', 'current'),
+        (snap) => {
+          if (snap.exists() || !snap.metadata.fromCache) setPublished(snap.exists());
+        },
+        warn('Catalog')
+      ),
+      onSnapshot(
+        query(collection(db, 'reviews'), orderBy('createdAt', 'desc'), limit(50)),
+        (snap) => setReviews(snap.docs.map((d) => ({ ...(d.data() as ReviewItem), id: d.id }))),
+        warn('Reviews')
+      ),
+      onSnapshot(
+        query(collection(db, 'rewards'), orderBy('streakDay'), limit(20)),
+        (snap) => !snap.empty && setRewards(snap.docs.map((d) => ({ ...(d.data() as RewardProgram), id: d.id }))),
+        warn('Rewards')
+      ),
+    ];
+    return () => unsubs.forEach((u) => u());
   }, []);
 
-  const handleAdminSignOut = useCallback(async () => {
-    await signOut(auth);
-  }, []);
+  useEffect(() => {
+    if (!published) return;
+    return onSnapshot(
+      query(collection(db, 'menu_items'), orderBy('sortOrder')),
+      (snap) => setMenu(snap.docs.map((d) => ({ ...(d.data() as MenuItem), id: d.id }))),
+      (error) => console.warn('Menu listener:', error.message)
+    );
+  }, [published]);
 
-  const handleUpdateOrder = useCallback(
-    async (orderId: string, status: OrderStatus, paid: boolean) => {
-      if (!isAdminAuthenticated) {
-        setAdminOrders((prev) =>
-          prev.map((o) => (o.id === orderId ? { ...o, status, paid } : o))
+  // A returning customer's anonymous session is restored by Firebase itself.
+  useEffect(() => {
+    if (orderIds.length > 0) void ensureSignedIn().catch(() => undefined);
+  }, [orderIds.length]);
+
+  useEffect(() => {
+    setMyOrders([]);
+    if (!user) return;
+    const found = new Map<string, OrderRecord>();
+    const publish = () =>
+      setMyOrders(orderIds.flatMap((id) => (found.has(id) ? [found.get(id)!] : [])));
+    const unsubs = orderIds.map((id) =>
+      onSnapshot(
+        doc(db, 'orders', id),
+        (snap) => {
+          if (snap.exists()) {
+            found.set(id, { ...(snap.data({ serverTimestamps: 'estimate' }) as OrderRecord), id });
+          } else {
+            found.delete(id);
+          }
+          publish();
+        },
+        () => {
+          // Deleted by the cafe, or placed from another account.
+          found.delete(id);
+          publish();
+        }
+      )
+    );
+    return () => unsubs.forEach((u) => u());
+  }, [orderIds, user]);
+
+  useEffect(() => {
+    setAdminOrders([]);
+    if (!isAdmin) return;
+    const since = Timestamp.fromDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+    let first = true;
+    return onSnapshot(
+      query(collection(db, 'orders'), where('createdAt', '>=', since), orderBy('createdAt', 'desc'), limit(500)),
+      (snap) => {
+        if (!first && snap.docChanges().some((c) => c.type === 'added')) playChime();
+        first = false;
+        setAdminOrders(
+          snap.docs.map((d) => ({ ...(d.data({ serverTimestamps: 'estimate' }) as OrderRecord), id: d.id }))
         );
-        return;
-      }
-      try {
-        await updateDoc(doc(db, 'orders', orderId), {
-          status,
-          paid,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
-      }
-    },
-    [isAdminAuthenticated]
+      },
+      (error) => setNotice(`Could not load orders: ${error.message}`)
+    );
+  }, [isAdmin]);
+
+  const cart = useMemo(() => resolveCart(lines, menu), [lines, menu]);
+
+  const changeQuantity = useCallback(
+    (id: string, quantity: number) => setLines((prev) => setQuantity(prev, id, quantity)),
+    [setLines]
   );
 
-  const handleDeleteOrder = useCallback(
-    async (orderId: string) => {
-      if (!isAdminAuthenticated) {
-        setAdminOrders((prev) => prev.filter((o) => o.id !== orderId));
-        return;
-      }
-      try {
-        await deleteDoc(doc(db, 'orders', orderId));
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `orders/${orderId}`);
-      }
-    },
-    [isAdminAuthenticated]
-  );
+  const placeOrder = useCallback(
+    async (payload: CheckoutPayload) => {
+      if (!published) throw new Error('Online ordering is not switched on yet. Please order at the counter.');
+      const account = await ensureSignedIn();
+      const { subtotal, deliveryFee, total } = cartTotals(cart, payload.orderType, settings);
+      const quantity = cart.reduce((sum, i) => sum + i.quantity, 0);
+      const orderId = `kt_${crypto.randomUUID().replace(/-/g, '')}`;
 
-  const handleSaveMenuItem = useCallback(
-    async (item: MenuItem) => {
-      setMenuItems((prev) => {
-        const exists = prev.some((m) => m.id === item.id);
-        return exists ? prev.map((m) => (m.id === item.id ? item : m)) : [...prev, item];
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'rate_limits', account.uid), { orderId, lastOrderAt: serverTimestamp() });
+      batch.set(doc(db, 'orders', orderId), {
+        uid: account.uid,
+        orderCode: `KT-${orderId.slice(3, 9).toUpperCase()}`,
+        ...payload,
+        itemsSummary: `${quantity} ${quantity === 1 ? 'item' : 'items'}`,
+        items: cart.map(({ id, name, price, quantity: q }) => ({ id, name, price, quantity: q })),
+        subtotal,
+        deliveryFee,
+        total,
+        status: 'Pending',
+        paid: false,
+        timeLabel: new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
-      if (!isAdminAuthenticated) return;
+
       try {
-        await setDoc(doc(db, 'menu_items', item.id), item);
+        await batch.commit();
       } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `menu_items/${item.id}`);
+        console.warn(error);
+        throw new Error(
+          'Order not placed. Wait a minute between orders, and check that prices and opening status have not just changed.'
+        );
       }
+      setOrderIds((prev) => [orderId, ...prev].slice(0, 20));
+      setLines([]);
+      setPage('orders');
     },
-    [isAdminAuthenticated]
+    [cart, published, settings, setLines, setOrderIds]
   );
 
-  const handleDeleteMenuItem = useCallback(
-    async (itemId: string) => {
-      setMenuItems((prev) => prev.filter((m) => m.id !== itemId));
-      if (!isAdminAuthenticated) return;
-      try {
-        await deleteDoc(doc(db, 'menu_items', itemId));
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `menu_items/${itemId}`);
-      }
-    },
-    [isAdminAuthenticated]
-  );
+  const submitReview = useCallback(async (review: { name: string; rating: number; comment: string }) => {
+    const account = await ensureSignedIn();
+    try {
+      await setDoc(doc(db, 'reviews', account.uid), { ...review, createdAt: serverTimestamp() });
+    } catch (error) {
+      console.warn(error);
+      throw new Error('Could not post. Each customer can leave one review.');
+    }
+  }, []);
 
-  const handleDeleteReview = useCallback(
-    async (reviewId: string) => {
-      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
-      if (!isAdminAuthenticated) return;
-      try {
-        await deleteDoc(doc(db, 'reviews', reviewId));
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `reviews/${reviewId}`);
-      }
-    },
-    [isAdminAuthenticated]
-  );
+  /** Runs an admin write and shows a readable message if it fails. */
+  const adminWrite = useCallback(async (task: () => Promise<unknown>, success?: string) => {
+    try {
+      await task();
+      if (success) setNotice(success);
+      return true;
+    } catch (error) {
+      console.warn(error);
+      setNotice('That change was not saved. Check your connection and admin access.');
+      return false;
+    }
+  }, []);
 
-  const handleSaveSettings = useCallback(
-    async (next: CafeSettings) => {
-      setSettings(next);
-      if (!isAdminAuthenticated) return;
-      try {
-        await setDoc(doc(db, 'settings', 'cafe'), {
-          ...next,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, 'settings/cafe');
+  // Safe on a database that already has data: existing menu and settings are kept.
+  const publishCafe = () =>
+    adminWrite(async () => {
+      const [catalog, shop, existingMenu, existingRewards] = await Promise.all([
+        getDocFromServer(doc(db, 'catalog', 'current')),
+        getDocFromServer(doc(db, 'settings', 'cafe')),
+        getDocsFromServer(collection(db, 'menu_items')),
+        getDocsFromServer(collection(db, 'rewards')),
+      ]);
+      if (catalog.exists()) return;
+      const batch = writeBatch(db);
+      const items = existingMenu.empty
+        ? INITIAL_MENU_ITEMS
+        : existingMenu.docs.map((d) => ({ ...(d.data() as MenuItem), id: d.id }));
+      if (existingMenu.empty) items.forEach((m) => batch.set(doc(db, 'menu_items', m.id), m));
+      batch.set(doc(db, 'catalog', 'current'), {
+        items: Object.fromEntries(items.map((m) => [m.id, catalogEntry(m)])),
+      });
+      if (existingRewards.empty) INITIAL_REWARDS.forEach((r) => batch.set(doc(db, 'rewards', r.id), r));
+      if (!shop.exists()) {
+        batch.set(doc(db, 'settings', 'cafe'), { ...INITIAL_SETTINGS, updatedAt: serverTimestamp() });
       }
-    },
-    [isAdminAuthenticated]
-  );
+      await batch.commit();
+    }, 'Your menu is live. Online ordering is on.');
+
+  const saveMenuItem = (item: MenuItem) =>
+    adminWrite(async () => {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'menu_items', item.id), item);
+      batch.set(doc(db, 'catalog', 'current'), { items: { [item.id]: catalogEntry(item) } }, { merge: true });
+      await batch.commit();
+    }, `${item.name} saved`);
+
+  const deleteMenuItem = (id: string) =>
+    adminWrite(async () => {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'menu_items', id));
+      batch.update(doc(db, 'catalog', 'current'), new FieldPath('items', id), deleteField());
+      await batch.commit();
+    }, 'Item removed');
+
+  const updateOrder = (id: string, status: OrderStatus, paid: boolean) =>
+    adminWrite(() => updateDoc(doc(db, 'orders', id), { status, paid, updatedAt: serverTimestamp() }));
+
+  const toggleDarkMode = () => setDarkMode((d) => !d);
+  const goTo = (next: 'customer' | 'admin') => {
+    window.location.hash = next === 'admin' ? 'admin' : '';
+    setView(next);
+  };
 
   return (
-    <div className="min-h-screen">
-      {currentView === 'customer' ? (
-        <>
-          <CustomerView
-            customerPage={customerPage}
-            setCustomerPage={setCustomerPage}
-            darkMode={darkMode}
-            toggleDarkMode={toggleDarkMode}
-            menuItems={menuItems}
-            cartItems={cartItems}
-            addToCart={addToCart}
-            updateCartQuantity={updateCartQuantity}
-            removeFromCart={removeFromCart}
-            customerOrders={customerOrders}
-            onPlaceOrder={handlePlaceOrder}
-            reviews={reviews}
-            onSubmitReview={handleSubmitReview}
-            rewards={rewards}
-            settings={settings}
-          />
-          <div className="fixed bottom-20 right-4 sm:top-4 sm:bottom-auto sm:right-4 z-50">
-            <button
-              type="button"
-              onClick={() => setCurrentView('admin')}
-              className="bg-[#4A2410] text-[#F7E3B5] px-4 py-2 rounded-lg shadow-lg hover:bg-primary-600 hover:text-white transition-colors flex items-center gap-2 text-sm font-medium"
-            >
-              <ArrowLeftRight className="w-4 h-4" />
-              <span>Admin View</span>
-            </button>
-          </div>
-        </>
+    <div className="relative min-h-screen">
+      <Backdrop />
+      {view === 'customer' ? (
+        <CustomerView
+          page={page}
+          setPage={setPage}
+          darkMode={darkMode}
+          toggleDarkMode={toggleDarkMode}
+          menu={menu}
+          cart={cart}
+          changeQuantity={changeQuantity}
+          orders={myOrders}
+          onPlaceOrder={placeOrder}
+          reviews={reviews}
+          onSubmitReview={submitReview}
+          rewards={rewards}
+          settings={settings}
+          onOpenAdmin={() => goTo('admin')}
+        />
       ) : (
         <AdminView
           darkMode={darkMode}
           toggleDarkMode={toggleDarkMode}
-          isAdminAuthenticated={isAdminAuthenticated}
-          adminEmail={currentUser?.email ?? null}
-          onAdminSignIn={handleAdminSignIn}
-          onAdminSignOut={handleAdminSignOut}
-          onSwitchToCustomer={() => setCurrentView('customer')}
+          isAdmin={isAdmin}
+          signedInEmail={user && !user.isAnonymous ? user.email : null}
+          onSignIn={() =>
+            void signInWithPopup(auth, googleProvider).catch(() => setNotice('Sign-in did not complete.'))
+          }
+          onSignOut={() => void signOut(auth)}
+          onExit={() => goTo('customer')}
+          needsPublish={published === false}
+          onPublish={publishCafe}
           orders={adminOrders}
-          onUpdateOrder={handleUpdateOrder}
-          onDeleteOrder={handleDeleteOrder}
-          menuItems={menuItems}
-          onSaveMenuItem={handleSaveMenuItem}
-          onDeleteMenuItem={handleDeleteMenuItem}
+          onUpdateOrder={updateOrder}
+          onDeleteOrder={(id) => adminWrite(() => deleteDoc(doc(db, 'orders', id)), 'Order deleted')}
+          menu={menu}
+          onSaveMenuItem={saveMenuItem}
+          onDeleteMenuItem={deleteMenuItem}
           reviews={reviews}
-          onDeleteReview={handleDeleteReview}
+          onDeleteReview={(id) => adminWrite(() => deleteDoc(doc(db, 'reviews', id)), 'Review deleted')}
           rewards={rewards}
           settings={settings}
-          onSaveSettings={handleSaveSettings}
+          onSaveSettings={(next) =>
+            adminWrite(
+              () => setDoc(doc(db, 'settings', 'cafe'), { ...next, updatedAt: serverTimestamp() }),
+              'Settings saved'
+            )
+          }
         />
+      )}
+      {notice && (
+        <div role="status" className="glass-strong toast-in fixed top-4 left-1/2 z-[60] w-[90%] max-w-sm rounded-2xl px-4 py-3 text-center text-sm font-medium">
+          {notice}
+        </div>
       )}
     </div>
   );
